@@ -129,7 +129,7 @@ public sealed class SerialPairTests
     }
 
     [Fact]
-    public void PostgreSqlSchemaChangeOnlyAddsOneNullableColumn()
+    public void PostgreSqlSchemaAddsTheNullableSerialAndSessionKeysWithoutDroppingData()
     {
         const string connection = "Host=localhost;Database=schema_check;Username=schema_check;Password=unused";
         using var legacy = new LegacySchemaContext(new DbContextOptionsBuilder<LegacySchemaContext>()
@@ -139,11 +139,16 @@ public sealed class SerialPairTests
         var source = legacy.GetService<IDesignTimeModel>().Model.GetRelationalModel();
         var target = current.GetService<IDesignTimeModel>().Model.GetRelationalModel();
         var operations = current.GetService<IMigrationsModelDiffer>().GetDifferences(source, target);
-        var added = Assert.IsType<AddColumnOperation>(Assert.Single(operations));
+        Assert.Equal(2, operations.Count);
+        var added = Assert.Single(operations.OfType<AddColumnOperation>());
         Assert.Equal("OldSerialNumber", added.Name);
         Assert.Equal("PhotoUploads", added.Table);
         Assert.True(added.IsNullable);
         Assert.Equal(1024, added.MaxLength);
+        var keys = Assert.Single(operations.OfType<CreateTableOperation>());
+        Assert.Equal("DataProtectionKeys", keys.Name);
+        Assert.Equal(AppDbContext.Schema, keys.Schema);
+        Assert.Equal(new[] { "Id", "FriendlyName", "Xml" }, keys.Columns.Select(x => x.Name));
     }
 
     private sealed class LegacySchemaContext(DbContextOptions<LegacySchemaContext> options)

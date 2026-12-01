@@ -3,7 +3,7 @@ param([switch]$ApplyMigrations)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 
-Write-Host 'GeoCapture backend preparation started...'
+Write-Host 'GeoCapture backend preparation v2 - no template generation'
 
 $geoBackendRoot = Split-Path $PSScriptRoot -Parent
 $geoApi = Join-Path $geoBackendRoot 'GeoCapture.Api/GeoCapture.Api.csproj'
@@ -24,7 +24,7 @@ function Invoke-GeoDotnet {
     & dotnet @Arguments
 
     if ($LASTEXITCODE -ne 0) {
-        throw 'A dotnet step failed. Later steps were not run.'
+        throw ('Failed: dotnet ' + ($Arguments -join ' ') + '. Later steps were not run.')
     }
 }
 
@@ -54,21 +54,54 @@ try {
         )
     }
 
-    $geoManifest = Join-Path $geoBackendRoot '.config/dotnet-tools.json'
+    $geoConfigManifest = Join-Path $geoBackendRoot '.config/dotnet-tools.json'
+    $geoRootManifest = Join-Path $geoBackendRoot 'dotnet-tools.json'
 
-    if (!(Test-Path $geoManifest)) {
-        Invoke-GeoDotnet -Arguments @('new', 'tool-manifest')
+    if (!(Test-Path $geoConfigManifest) -and !(Test-Path $geoRootManifest)) {
+        $geoConfigFolder = Split-Path $geoConfigManifest -Parent
+        New-Item -ItemType Directory -Force -Path $geoConfigFolder | Out-Null
+
+        $geoStream = [IO.File]::Open(
+            $geoConfigManifest,
+            [IO.FileMode]::CreateNew,
+            [IO.FileAccess]::Write
+        )
+
+        try {
+            $geoBytes = [Text.Encoding]::UTF8.GetBytes(
+                '{"version":1,"isRoot":true,"tools":{}}'
+            )
+            $geoStream.Write($geoBytes, 0, $geoBytes.Length)
+        } finally {
+            $geoStream.Dispose()
+        }
+    }
+
+    $geoManifest = if (Test-Path $geoConfigManifest) {
+        $geoConfigManifest
+    } else {
+        $geoRootManifest
     }
 
     $geoTools = Get-Content -Raw $geoManifest | ConvertFrom-Json
 
+    if ($null -eq $geoTools -or !$geoTools.PSObject.Properties['tools']) {
+        throw ('Invalid tool manifest: ' + $geoManifest)
+    }
+
+    Write-Host ('Using tool manifest: ' + $geoManifest)
+
     if ($geoTools.tools.PSObject.Properties['dotnet-ef']) {
         Invoke-GeoDotnet -Arguments @(
-            'tool', 'update', 'dotnet-ef', '--local', '--version', '10.0.15'
+            'tool', 'update', 'dotnet-ef',
+            '--local', '--tool-manifest', $geoManifest,
+            '--version', '10.0.15'
         )
     } else {
         Invoke-GeoDotnet -Arguments @(
-            'tool', 'install', 'dotnet-ef', '--local', '--version', '10.0.15'
+            'tool', 'install', 'dotnet-ef',
+            '--local', '--tool-manifest', $geoManifest,
+            '--version', '10.0.15'
         )
     }
 

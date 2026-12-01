@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Hosting;
 
 namespace GeoCapture.Api.Tests;
 
@@ -36,6 +37,7 @@ public sealed class AuthApiFactory : WebApplicationFactory<global::Program>
 
         builder.ConfigureServices(services =>
         {
+            services.Insert(0, ServiceDescriptor.Singleton<IHostedService, TestDatabaseInitializer>());
             services.RemoveAll<DbContextOptions<AppDbContext>>();
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
 
@@ -46,6 +48,17 @@ public sealed class AuthApiFactory : WebApplicationFactory<global::Program>
             services.AddDbContext<AppDbContext>(
                 options => options.UseSqlite(_connection));
         });
+    }
+
+    private sealed class TestDatabaseInitializer(IServiceProvider services) : IHostedService
+    {
+        public async Task StartAsync(CancellationToken token)
+        {
+            using var scope = services.CreateScope();
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreatedAsync(token);
+            await scope.ServiceProvider.GetRequiredService<WorkDbContext>().Database.EnsureCreatedAsync(token);
+        }
+        public Task StopAsync(CancellationToken token) => Task.CompletedTask;
     }
 
     public HttpClient NewClient() => CreateClient(
