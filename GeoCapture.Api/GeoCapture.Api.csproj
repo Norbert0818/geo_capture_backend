@@ -22,8 +22,12 @@
   <ItemGroup>
   <None Remove="certs/prod-ca-2021.crt" />
   <Content Remove="certs/prod-ca-2021.crt" />
-  <Content Include="certs/prod-ca-2021.crt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
-	</ItemGroup>
+
+  <Content Include="certs/prod-ca-2021.crt"
+           Condition="Exists('certs/prod-ca-2021.crt')"
+           CopyToOutputDirectory="PreserveNewest"
+           CopyToPublishDirectory="PreserveNewest" />
+</ItemGroup>
 
   <ItemGroup>
     <Folder Include="Data\Romania\" />
