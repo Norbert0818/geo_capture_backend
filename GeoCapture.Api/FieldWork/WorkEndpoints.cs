@@ -18,6 +18,8 @@ public static partial class WorkEndpoints
         group.MapPost("/settings", Settings).RequireAuthorization(AuthSetup.AdminPolicy);
         group.MapGet("", List);
         group.MapGet("/export.csv", ExportCsv);
+        group.MapGet("/export.xlsx", ExportExcel);
+        group.MapGet("/reports.xlsx", ExportReportExcel).RequireAuthorization(AuthSetup.AdminPolicy);
         group.MapGet("/reports.csv", ExportReportCsv).RequireAuthorization(AuthSetup.AdminPolicy);
         group.MapGet("/{id:guid}/export.zip", ExportZip);
         group.MapGet("/{id:guid}", Details);

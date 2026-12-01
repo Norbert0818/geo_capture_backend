@@ -1,4 +1,5 @@
 using GeoCapture.Api.Admin;
+using GeoCapture.Api.Hosting;
 using System.Threading.RateLimiting;
 using GeoCapture.Api.Auth;
 using GeoCapture.Api.Data;
@@ -56,9 +57,10 @@ var geoConfigurationRoot = geoEnvPath is null
 
 var bootstrap = args.FirstOrDefault() == "bootstrap-admin";
 var migrateWork = args.FirstOrDefault() == "migrate-field-work";
+var migrateAll = args.FirstOrDefault() == "migrate-all";
 
 var builder = WebApplication.CreateBuilder(
-    (bootstrap || migrateWork) ? Array.Empty<string>() : args);
+    (bootstrap || migrateWork || migrateAll) ? Array.Empty<string>() : args);
 
 string GeoPostgresConnection()
 {
@@ -105,6 +107,7 @@ builder.Services.AddDbContext<WorkDbContext>(options => options.UseNpgsql(GeoPos
 builder.Services.AddSingleton(_ => RomaniaCatalog.Load(builder.Environment.ContentRootPath));
 builder.Services.AddScoped<WorkReader>();
 
+builder.Services.AddGeoCaptureHosting(builder.Configuration);
 builder.Services.AddGeoCaptureAuth();
 builder.Services.AddProblemDetails();
 builder.Services.AddGeoCaptureUploads();
@@ -150,6 +153,15 @@ if (!app.Environment.IsEnvironment("Testing"))
         .GetRequiredService<AppDbContext>();
 }
 
+if (migrateAll)
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+    await scope.ServiceProvider.GetRequiredService<WorkDbContext>().Database.MigrateAsync();
+    Console.WriteLine("All GeoCapture migrations completed.");
+    return;
+}
+
 if (migrateWork)
 {
     using var scope = app.Services.CreateScope();
@@ -169,6 +181,7 @@ if (bootstrap)
     return;
 }
 
+app.UseForwardedHeaders();
 app.UseExceptionHandler();
 app.UseHttpsRedirection();
 
@@ -242,6 +255,7 @@ if (app.Environment.IsDevelopment())
         }).AllowAnonymous();
 }
 
+app.MapGeoCaptureReadiness();
 app.MapFieldWork();
 app.MapGeoCaptureAuth();
 app.MapInitialPassword();
